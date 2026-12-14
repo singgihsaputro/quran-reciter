@@ -282,6 +282,7 @@ private class IosSpeechController : SpeechController {
     private var audioEngine: AVAudioEngine? = null
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest? = null
     private var recognitionTask: SFSpeechRecognitionTask? = null
+    private var activeSession = 0
 
     override val available: Boolean
         get() = true
@@ -300,6 +301,7 @@ private class IosSpeechController : SpeechController {
         }
 
         stop()
+        val mySession = activeSession
 
         val session = AVAudioSession.sharedInstance()
         session.setCategory(AVAudioSessionCategoryPlayAndRecord, error = null)
@@ -329,7 +331,7 @@ private class IosSpeechController : SpeechController {
                     }
                     val rms = sqrt(sum / frameLength)
                     val db = if (rms > 1e-6) (20.0 * log10(rms) + 50.0).coerceIn(0.0, 10.0).toFloat() else 0f
-                    onMain { onState(ListenState.Hearing(db)) }
+                    onMain { if (mySession == activeSession) onState(ListenState.Hearing(db)) }
                 }
             }
         }
@@ -344,25 +346,20 @@ private class IosSpeechController : SpeechController {
 
         onState(ListenState.Listening)
 
-        var finished = false
         var lastPartial = ""
         recognitionTask = rec.recognitionTaskWithRequest(request) { result, error ->
-            if (finished) return@recognitionTaskWithRequest
-            if (result != null) {
-                val text = result.bestTranscription.formattedString
-                if (result.isFinal()) {
-                    finished = true
-                    onMain {
+            onMain {
+                if (mySession != activeSession) return@onMain
+                if (result != null) {
+                    val text = result.bestTranscription.formattedString
+                    if (result.isFinal()) {
                         stop()
                         onState(ListenState.Done(text))
+                    } else {
+                        lastPartial = text
+                        onPartial(text)
                     }
-                } else {
-                    lastPartial = text
-                    onMain { onPartial(text) }
-                }
-            } else if (error != null) {
-                finished = true
-                onMain {
+                } else if (error != null) {
                     stop()
                     if (lastPartial.isNotBlank()) onState(ListenState.Done(lastPartial))
                     else onState(ListenState.Failed(Failure.NO_MATCH))
@@ -372,6 +369,7 @@ private class IosSpeechController : SpeechController {
     }
 
     override fun stop() {
+        activeSession++
         audioEngine?.let { engine ->
             engine.stop()
             engine.inputNode.removeTapOnBus(0u)
