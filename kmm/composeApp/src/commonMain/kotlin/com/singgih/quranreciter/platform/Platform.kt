@@ -44,7 +44,11 @@ expect fun createNarrator(): Narrator
 /** Listens for Arabic recitation using the platform speech recogniser. */
 interface SpeechController {
     val available: Boolean
-    fun start(onPartial: (String) -> Unit = {}, onState: (ListenState) -> Unit)
+    fun start(
+        expectedHints: List<String> = emptyList(),
+        onPartial: (String) -> Unit = {},
+        onState: (ListenState) -> Unit,
+    )
     fun stop()
 }
 

@@ -7,7 +7,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +26,8 @@ import com.singgih.quranreciter.data.Progress
 import com.singgih.quranreciter.data.Story
 import com.singgih.quranreciter.data.Surah
 
+private val TileShape = RoundedCornerShape(28.dp)
+
 /** The level select: every surah a tile, filling up with stars as it is learnt. */
 @Composable
 fun SurahList(
@@ -34,20 +38,33 @@ fun SurahList(
     onStory: () -> Unit,
     onSwitchLanguage: () -> Unit,
 ) {
+    val gridState = rememberLazyGridState()
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
+        state = gridState,
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
             Column {
-                Header(stars = surahs.sumOf { progress.stars(it) }, onSwitchLanguage)
+                Header(stars = progress.totalStars, onSwitchLanguage = onSwitchLanguage)
                 TonightCard(tonight, onStory)
             }
         }
-        itemsIndexed(surahs, key = { _, s -> s.number }) { i, surah ->
-            LevelTile(surah, progress.stars(surah), Candy[i % Candy.size]) { onOpen(surah) }
+        itemsIndexed(
+            items = surahs,
+            key = { _, s -> s.number },
+            contentType = { _, _ -> "surah" },
+        ) { i, surah ->
+            val onTileClick = remember(surah.number, onOpen) { { onOpen(surah) } }
+            LevelTile(
+                surah = surah,
+                stars = progress.stars(surah),
+                color = Candy[i % Candy.size],
+                onClick = onTileClick,
+            )
         }
     }
 }
@@ -55,14 +72,14 @@ fun SurahList(
 @Composable
 private fun Header(stars: Int, onSwitchLanguage: () -> Unit) {
     val s = LocalStrings.current
-    val float by rememberInfiniteTransition(label = "moon").animateFloat(
+    val floatState = rememberInfiniteTransition(label = "moon").animateFloat(
         initialValue = -4f, targetValue = 4f,
         animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "float",
     )
     Column(Modifier.padding(bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("🌙", fontSize = 30.sp, modifier = Modifier.graphicsLayer { translationY = float.dp.toPx() })
+            Text("🌙", fontSize = 30.sp, modifier = Modifier.graphicsLayer { translationY = floatState.value.dp.toPx() })
             Spacer(Modifier.width(8.dp))
             Text(
                 "Recite Quest",
@@ -130,10 +147,10 @@ private fun LanguagePill(onClick: () -> Unit) {
 @Composable
 private fun LevelTile(surah: Surah, stars: Int, color: Color, onClick: () -> Unit) {
     val max = surah.verses.size * 3
-    ElevatedCard(
+    Surface(
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.elevatedCardColors(containerColor = Color.White),
+        shape = TileShape,
+        color = Color.White,
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -153,7 +170,7 @@ private fun LevelTile(surah: Surah, stars: Int, color: Color, onClick: () -> Uni
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(10.dp))
-            Bar(stars / max.toFloat(), color, Modifier.fillMaxWidth())
+            Bar(stars / max.toFloat(), color, Modifier.fillMaxWidth(), animate = false)
             Spacer(Modifier.height(6.dp))
             Text("★ $stars / $max", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         }

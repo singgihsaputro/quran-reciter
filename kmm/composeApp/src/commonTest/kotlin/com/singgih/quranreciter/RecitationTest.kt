@@ -173,6 +173,36 @@ class RecitationMatcherTest {
         assertEquals(WordStatus.MISSED, r.words[2].status)
         assertEquals(3, r.correctCount)
     }
+
+    @Test
+    fun matchBestPicksHighestScoringRecognitionAlternative() {
+        val (bestText, result) = RecitationMatcher.matchBest(
+            ikhlas1,
+            listOf("كل هو الله واحد", "قل هو الله احد", "قل هو"),
+        )
+        assertEquals("قل هو الله احد", bestText)
+        assertEquals(4, result.correctCount)
+        assertEquals(3, result.stars)
+    }
+
+    @Test
+    fun reconcilesSplitAndMergedArabicWordBoundaries() {
+        val split = RecitationMatcher.match("وَٱلَّيْلِ إِذَا يَغْشَىٰ", "و الليل اذا يغشى")
+        assertEquals(3, split.correctCount)
+        assertEquals(3, split.stars)
+
+        val merged = RecitationMatcher.match("مِن شَرِّ مَا خَلَقَ", "منشر ما خلق")
+        assertEquals(4, merged.correctCount)
+        assertEquals(3, merged.stars)
+
+        val strayPrefix = RecitationMatcher.match("قُلْ هُوَ ٱللَّهُ أَحَدٌ وَٱللَّهُ", "قل هو و الله احد")
+        assertEquals(4, strayPrefix.correctCount)
+        assertEquals(WordStatus.CORRECT, strayPrefix.words[2].status)
+
+        val alifFused = RecitationMatcher.match("إِذَا ٱلسَّمَآءُ ٱنشَقَّتْ", "اذاالسماء انشقت")
+        assertEquals(3, alifFused.correctCount)
+        assertEquals(3, alifFused.stars)
+    }
 }
 
 class SharedDataAndProgressTest {
@@ -213,11 +243,17 @@ class SharedDataAndProgressTest {
         val progress = Progress(store)
         progress.record(112, 1, 2)
         assertEquals(2, progress.stars(112, 1))
+        assertEquals(2, progress.totalStars)
         progress.record(112, 1, 1)
         assertEquals(2, progress.stars(112, 1))
+        assertEquals(2, progress.totalStars)
         progress.record(112, 1, 3)
         assertEquals(3, progress.stars(112, 1))
+        assertEquals(3, progress.totalStars)
         assertEquals(3, store.getInt("112:1"))
+
+        val reloaded = Progress(store)
+        assertEquals(3, reloaded.totalStars)
     }
 
     @Test

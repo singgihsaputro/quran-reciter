@@ -9,7 +9,7 @@ sealed interface ListenState {
     data object Listening : ListenState
     /** rms is the live input level, for the pulsing rings. */
     data class Hearing(val rms: Float) : ListenState
-    data class Done(val text: String) : ListenState
+    data class Done(val text: String, val alternatives: List<String> = emptyList()) : ListenState
     data class Failed(val reason: Failure) : ListenState
 }
 

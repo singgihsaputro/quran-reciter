@@ -82,16 +82,21 @@ fun App() {
                     val insets = Modifier.fillMaxSize().safeDrawingPadding()
                     when (current) {
                         Screen.Home -> Box(insets) {
+                            val onOpen = remember { { surah: Surah -> screen = Screen.Recite(surah) } }
+                            val onStory = remember(tonight) { { screen = Screen.Bedtime(tonight) } }
+                            val onSwitchLanguage = remember {
+                                {
+                                    indonesian = !indonesian
+                                    settings.putBoolean("indonesian", indonesian)
+                                }
+                            }
                             SurahList(
                                 surahs = loadedSurahs,
                                 progress = progress,
                                 tonight = loadedStories[tonight],
-                                onOpen = { screen = Screen.Recite(it) },
-                                onStory = { screen = Screen.Bedtime(tonight) },
-                                onSwitchLanguage = {
-                                    indonesian = !indonesian
-                                    settings.putBoolean("indonesian", indonesian)
-                                },
+                                onOpen = onOpen,
+                                onStory = onStory,
+                                onSwitchLanguage = onSwitchLanguage,
                             )
                         }
                         is Screen.Recite -> Box(insets) {

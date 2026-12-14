@@ -56,9 +56,11 @@ object RecitationMatcher {
         // The same verse with superscript alifs dropped instead of written out:
         // a recogniser spells ٱلرَّحْمَـٰنِ الرحمن but ٱلْعَـٰلَمِينَ العالمين.
         val bare = ArabicNormalizer.words(expectedVerse, daggerAlif = "")
-        val heard = ArabicNormalizer.words(heardText)
+        val rawHeard = ArabicNormalizer.words(heardText)
 
-        if (expected.isEmpty()) return RecitationResult(emptyList(), heard)
+        if (expected.isEmpty()) return RecitationResult(emptyList(), rawHeard)
+
+        val heard = alignWordBoundaries(expected, bare, rawHeard)
 
         val pairs = longestCommonSubsequence(expected.size, heard.size) { i, j ->
             heard[j] == expected[i] || heard[j] == bare[i]
@@ -79,6 +81,81 @@ object RecitationMatcher {
             }
         }
         return RecitationResult(words, leftovers.toList())
+    }
+
+    /**
+     * Scores all N-best recognition hypotheses against [expectedVerse] and returns
+     * the best-matching transcript along with its [RecitationResult].
+     */
+    fun matchBest(expectedVerse: String, candidates: List<String>): Pair<String, RecitationResult> {
+        val unique = candidates.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (unique.isEmpty()) return "" to match(expectedVerse, "")
+        var bestText = unique.first()
+        var bestResult = match(expectedVerse, bestText)
+        for (i in 1 until unique.size) {
+            val candidate = unique[i]
+            val result = match(expectedVerse, candidate)
+            if (result.correctCount > bestResult.correctCount ||
+                (result.correctCount == bestResult.correctCount && result.extraHeard.size < bestResult.extraHeard.size)
+            ) {
+                bestText = candidate
+                bestResult = result
+            }
+        }
+        return bestText to bestResult
+    }
+
+    /**
+     * Reconciles common Arabic ASR word-boundary mismatches without relaxing letter accuracy:
+     * - Rejoins two consecutive heard tokens when the recogniser splits a glued prefix
+     *   (e.g. "و الليل" -> "واليل", "يا ايها" -> "يايها") and the joined form is an expected word.
+     * - Splits a single heard token that fused two adjacent expected words (e.g. "منشر" -> "من" + "شر").
+     */
+    private fun alignWordBoundaries(
+        expected: List<String>,
+        bare: List<String>,
+        heard: List<String>,
+    ): List<String> {
+        if (heard.isEmpty()) return heard
+        val expectedSet = HashSet<String>(expected.size * 2).apply {
+            addAll(expected)
+            addAll(bare)
+        }
+        val mergedPairs = HashMap<String, Pair<String, String>>()
+        for (k in 0 until expected.size - 1) {
+            mergedPairs.getOrPut(ArabicNormalizer.normalize(expected[k] + expected[k + 1])) {
+                expected[k] to expected[k + 1]
+            }
+            mergedPairs.getOrPut(ArabicNormalizer.normalize(bare[k] + bare[k + 1])) {
+                bare[k] to bare[k + 1]
+            }
+        }
+
+        val out = ArrayList<String>(heard.size)
+        var i = 0
+        while (i < heard.size) {
+            val current = heard[i]
+            if (i + 1 < heard.size && current !in expectedSet && heard[i + 1] !in expectedSet) {
+                val joined = ArabicNormalizer.normalize(current + heard[i + 1])
+                if (joined in expectedSet) {
+                    out.add(joined)
+                    i += 2
+                    continue
+                }
+            }
+            if (current !in expectedSet) {
+                val split = mergedPairs[current]
+                if (split != null) {
+                    out.add(split.first)
+                    out.add(split.second)
+                    i++
+                    continue
+                }
+            }
+            out.add(current)
+            i++
+        }
+        return out
     }
 
     /** Map of expectedIndex -> heardIndex for one longest common subsequence. */

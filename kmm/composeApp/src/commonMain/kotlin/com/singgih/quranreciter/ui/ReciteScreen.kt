@@ -69,6 +69,9 @@ fun ReciteScreen(
     var selected by remember(surah) { mutableStateOf(surah.verses.first()) }
     val targets = if (wholeSurah) surah.verses else listOf(selected)
     val expected = remember(targets) { targets.joinToString(" ") { it.arabic } }
+    val expectedHints = remember(expected) {
+        (ArabicNormalizer.words(expected) + ArabicNormalizer.words(expected, daggerAlif = "")).distinct()
+    }
     val starts = remember(targets) {
         targets.runningFold(0) { at, verse -> at + ArabicNormalizer.words(verse.arabic).size }
     }
@@ -124,39 +127,54 @@ fun ReciteScreen(
 
     fun toggle(url: String) = if (qari.playing == url) qari.stop() else playReference(url)
 
-    fun finish(text: String) {
+    fun finish(candidates: List<String>) {
         speech.stop()
-        val r = RecitationMatcher.match(expected, text)
+        val (bestText, r) = RecitationMatcher.matchBest(expected, candidates)
         result = r
         live = null
-        state = ListenState.Done(text)
+        state = ListenState.Done(bestText)
         targets.forEachIndexed { i, verse -> progress.record(surah.number, verse.number, part(r, i).stars) }
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         if (r.stars == 3) celebrate++
     }
 
+    fun finish(text: String) = finish(listOf(text))
+
     fun listen() {
         session++
-        speech.start(onPartial = {
+        speech.start(expectedHints = expectedHints, onPartial = {
             partial = it
             live = RecitationMatcher.match(expected, "$heard $it")
         }) { st ->
             state = st
             if (!wholeSurah) {
-                if (st is ListenState.Done) finish(st.text)
+                if (st is ListenState.Done) finish(listOf(st.text) + st.alternatives)
                 return@start
             }
-            val text = (st as? ListenState.Done)?.text
+            val done = st as? ListenState.Done
             val pause = st is ListenState.Failed && (st.reason == Failure.NO_MATCH || st.reason == Failure.NO_SPEECH)
-            if (text == null && !(pause && heard.isNotBlank())) return@start
-            if (text.isNullOrBlank()) quiet++ else {
-                heard = "$heard $text".trim()
+            if (done == null && !(pause && heard.isNotBlank())) return@start
+            val prevHeard = heard
+            var primaryReachedEnd = false
+            if (done == null || (done.text.isBlank() && done.alternatives.all { it.isBlank() })) {
+                quiet++
+            } else {
+                val primaryText = "$prevHeard ${done.text}".trim()
+                primaryReachedEnd = RecitationMatcher.match(expected, primaryText)
+                    .words.lastOrNull()?.status == WordStatus.CORRECT
+                val candidates = (listOf(done.text) + done.alternatives)
+                    .map { "$prevHeard $it".trim() }
+                    .filter { it.isNotEmpty() }
+                val (bestHeard, _) = RecitationMatcher.matchBest(expected, candidates)
+                heard = bestHeard
                 partial = ""
                 quiet = 0
             }
             val sofar = RecitationMatcher.match(expected, heard)
             live = sofar
-            if (sofar.words.lastOrNull()?.status == WordStatus.CORRECT || quiet >= 2) finish(heard)
+            val reachedEnd = sofar.words.lastOrNull()?.status == WordStatus.CORRECT &&
+                (primaryReachedEnd || sofar.accuracy >= 0.7f)
+            if (reachedEnd || quiet >= 2) finish(heard)
             else scope.launch { delay(150); listen() }
         }
     }
