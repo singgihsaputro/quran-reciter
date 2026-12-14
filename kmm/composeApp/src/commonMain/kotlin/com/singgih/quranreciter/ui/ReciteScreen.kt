@@ -154,11 +154,16 @@ fun ReciteScreen(
             val done = st as? ListenState.Done
             val pause = st is ListenState.Failed && (st.reason == Failure.NO_MATCH || st.reason == Failure.NO_SPEECH)
             if (done == null && !(pause && heard.isNotBlank())) return@start
+            val prevHeard = heard
+            var primaryReachedEnd = false
             if (done == null || (done.text.isBlank() && done.alternatives.all { it.isBlank() })) {
                 quiet++
             } else {
+                val primaryText = "$prevHeard ${done.text}".trim()
+                primaryReachedEnd = RecitationMatcher.match(expected, primaryText)
+                    .words.lastOrNull()?.status == WordStatus.CORRECT
                 val candidates = (listOf(done.text) + done.alternatives)
-                    .map { "$heard $it".trim() }
+                    .map { "$prevHeard $it".trim() }
                     .filter { it.isNotEmpty() }
                 val (bestHeard, _) = RecitationMatcher.matchBest(expected, candidates)
                 heard = bestHeard
@@ -167,7 +172,9 @@ fun ReciteScreen(
             }
             val sofar = RecitationMatcher.match(expected, heard)
             live = sofar
-            if (sofar.words.lastOrNull()?.status == WordStatus.CORRECT || quiet >= 2) finish(heard)
+            val reachedEnd = sofar.words.lastOrNull()?.status == WordStatus.CORRECT &&
+                (primaryReachedEnd || sofar.accuracy >= 0.7f)
+            if (reachedEnd || quiet >= 2) finish(heard)
             else scope.launch { delay(150); listen() }
         }
     }
