@@ -1,5 +1,6 @@
 package com.singgih.quranreciter.data
 
+import androidx.compose.runtime.Immutable
 import com.singgih.quranreciter.generated.resources.Res
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -11,6 +12,7 @@ import org.jetbrains.compose.resources.ExperimentalResourceApi
  * translation. [audio] holds one Quran.com word-audio path per word of
  * [arabic], in reading order.
  */
+@Immutable
 @Serializable
 data class Verse(
     val number: Int,
@@ -20,6 +22,7 @@ data class Verse(
     val audio: List<String>,
 )
 
+@Immutable
 @Serializable
 data class Surah(
     val number: Int,

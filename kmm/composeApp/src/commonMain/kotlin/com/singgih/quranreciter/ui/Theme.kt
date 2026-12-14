@@ -2,16 +2,17 @@ package com.singgih.quranreciter.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -38,19 +39,23 @@ val Candy = listOf(
     Color(0xFF2EA8FF), Color(0xFF9B7BFF), Color(0xFFFF7F50),
 )
 
+private val KidColorScheme = lightColorScheme(
+    primary = Grape, onPrimary = Color.White,
+    secondary = Sun, onSecondary = Ink,
+    surface = Color.White, onSurface = Ink,
+    onSurfaceVariant = Color(0xFF6B6690),
+)
+
+private val KidShapes = Shapes(
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(28.dp),
+)
+
 @Composable
 fun KidTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = lightColorScheme(
-        primary = Grape, onPrimary = Color.White,
-        secondary = Sun, onSecondary = Ink,
-        surface = Color.White, onSurface = Ink,
-        onSurfaceVariant = Color(0xFF6B6690),
-    ),
-    shapes = Shapes(
-        small = RoundedCornerShape(14.dp),
-        medium = RoundedCornerShape(22.dp),
-        large = RoundedCornerShape(28.dp),
-    ),
+    colorScheme = KidColorScheme,
+    shapes = KidShapes,
     content = content,
 )
 
@@ -68,11 +73,22 @@ fun StarPill(text: String) {
     }
 }
 
-/** A rounded progress bar that grows to [fraction]. */
+/** A rounded progress bar that fills to [fraction] without extra clip layers or relayouts. */
 @Composable
-fun Bar(fraction: Float, color: Color, modifier: Modifier = Modifier) {
-    val grown by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(700), label = "bar")
-    Box(modifier.height(10.dp).clip(CircleShape).background(color.copy(alpha = 0.18f))) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(grown).clip(CircleShape).background(color))
+fun Bar(fraction: Float, color: Color, modifier: Modifier = Modifier, animate: Boolean = true) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    val animated = if (animate) animateFloatAsState(clamped, tween(700), label = "bar") else null
+    val trackColor = color.copy(alpha = 0.18f)
+    Canvas(modifier.height(10.dp)) {
+        val radius = CornerRadius(size.height / 2f, size.height / 2f)
+        drawRoundRect(color = trackColor, cornerRadius = radius)
+        val fill = animated?.value ?: clamped
+        if (fill > 0f) {
+            drawRoundRect(
+                color = color,
+                size = Size(size.width * fill, size.height),
+                cornerRadius = radius,
+            )
+        }
     }
 }

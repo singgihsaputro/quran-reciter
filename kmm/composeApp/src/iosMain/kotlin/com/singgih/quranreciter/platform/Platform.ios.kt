@@ -15,7 +15,7 @@ import platform.AVFAudio.AVAudioEngine
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayAndRecord
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
-import platform.AVFAudio.AVAudioSessionModeMeasurement
+import platform.AVFAudio.AVAudioSessionModeSpokenAudio
 import platform.AVFAudio.AVAudioSessionRecordPermissionGranted
 import platform.AVFAudio.AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
 import platform.AVFAudio.AVSpeechSynthesisVoice
@@ -46,8 +46,10 @@ import platform.Foundation.secondsFromGMT
 import platform.Foundation.timeIntervalSince1970
 import platform.Speech.SFSpeechAudioBufferRecognitionRequest
 import platform.Speech.SFSpeechRecognitionTask
+import platform.Speech.SFSpeechRecognitionTaskHintDictation
 import platform.Speech.SFSpeechRecognizer
 import platform.Speech.SFSpeechRecognizerAuthorizationStatus
+import platform.Speech.SFTranscription
 import platform.darwin.NSObject
 import platform.darwin.NSObjectProtocol
 import platform.darwin.dispatch_async
@@ -287,7 +289,11 @@ private class IosSpeechController : SpeechController {
     override val available: Boolean
         get() = true
 
-    override fun start(onPartial: (String) -> Unit, onState: (ListenState) -> Unit) {
+    override fun start(
+        expectedHints: List<String>,
+        onPartial: (String) -> Unit,
+        onState: (ListenState) -> Unit,
+    ) {
         val rec = recognizer
         if (SFSpeechRecognizer.authorizationStatus() != SFSpeechRecognizerAuthorizationStatus.SFSpeechRecognizerAuthorizationStatusAuthorized ||
             AVAudioSession.sharedInstance().recordPermission != AVAudioSessionRecordPermissionGranted
@@ -305,11 +311,15 @@ private class IosSpeechController : SpeechController {
 
         val session = AVAudioSession.sharedInstance()
         session.setCategory(AVAudioSessionCategoryPlayAndRecord, error = null)
-        session.setMode(AVAudioSessionModeMeasurement, error = null)
+        session.setMode(AVAudioSessionModeSpokenAudio, error = null)
         session.setActive(true, error = null)
 
         val request = SFSpeechAudioBufferRecognitionRequest().apply {
             shouldReportPartialResults = true
+            taskHint = SFSpeechRecognitionTaskHintDictation
+            if (expectedHints.isNotEmpty()) {
+                contextualStrings = expectedHints
+            }
         }
         recognitionRequest = request
 
@@ -353,8 +363,11 @@ private class IosSpeechController : SpeechController {
                 if (result != null) {
                     val text = result.bestTranscription.formattedString
                     if (result.isFinal()) {
+                        val alternatives = result.transcriptions
+                            .mapNotNull { (it as? SFTranscription)?.formattedString }
+                            .filter { it.isNotBlank() && it != text }
                         stop()
-                        onState(ListenState.Done(text))
+                        onState(ListenState.Done(text, alternatives))
                     } else {
                         lastPartial = text
                         onPartial(text)

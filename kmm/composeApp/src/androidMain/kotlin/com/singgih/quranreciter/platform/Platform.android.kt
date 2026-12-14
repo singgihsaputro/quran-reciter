@@ -167,9 +167,11 @@ actual fun createNarrator(): Narrator = AndroidNarrator(AndroidAppContext.appCon
 private class AndroidSpeechController(private val context: Context) : SpeechController {
     private companion object {
         const val TAG = "Recite"
+        const val UNSTABLE_TEXT = "android.speech.extra.UNSTABLE_TEXT"
     }
 
     private var recognizer: SpeechRecognizer? = null
+    private var activeSession = 0
 
     override val available: Boolean
         get() = SpeechRecognizer.isRecognitionAvailable(context)
@@ -183,12 +185,18 @@ private class AndroidSpeechController(private val context: Context) : SpeechCont
         return ComponentName(best.serviceInfo.packageName, best.serviceInfo.name)
     }
 
-    override fun start(onPartial: (String) -> Unit, onState: (ListenState) -> Unit) {
+    override fun start(
+        expectedHints: List<String>,
+        onPartial: (String) -> Unit,
+        onState: (ListenState) -> Unit,
+    ) {
         if (!available) {
             onState(ListenState.Failed(Failure.NO_RECOGNISER))
             return
         }
         stop()
+        val mySession = activeSession
+        var lastPartial = ""
         val service = preferredService()
         Log.i(TAG, "using recogniser: ${service?.flattenToShortString() ?: "system default"}")
 
@@ -197,30 +205,56 @@ private class AndroidSpeechController(private val context: Context) : SpeechCont
             else SpeechRecognizer.createSpeechRecognizer(context)
         ).apply {
             setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = onState(ListenState.Listening)
-                override fun onRmsChanged(rmsdB: Float) = onState(ListenState.Hearing(rmsdB))
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (mySession == activeSession) onState(ListenState.Listening)
+                }
+
+                override fun onRmsChanged(rmsdB: Float) {
+                    if (mySession == activeSession) onState(ListenState.Hearing(rmsdB))
+                }
+
                 override fun onResults(results: Bundle) {
-                    val text = results
+                    if (mySession != activeSession) return
+                    val matches = results
                         .getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
+                        ?.map { it.trim() }
+                        ?.filter { it.isNotEmpty() }
                         .orEmpty()
-                    Log.i(TAG, "heard: \"$text\"")
-                    onState(ListenState.Done(text))
+                    val best = matches.firstOrNull().orEmpty().ifBlank { lastPartial }
+                    val alternatives = if (matches.size > 1) matches.drop(1) else emptyList()
+                    Log.i(TAG, "heard: \"$best\" (+${alternatives.size} alt)")
+                    onState(ListenState.Done(best, alternatives))
                 }
 
                 override fun onError(error: Int) {
-                    Log.w(TAG, "recognition error $error: ${describe(error)}")
-                    onState(ListenState.Failed(describe(error)))
+                    if (mySession != activeSession) return
+                    val reason = describe(error)
+                    Log.w(TAG, "recognition error $error: $reason")
+                    if ((reason == Failure.NO_MATCH || reason == Failure.NO_SPEECH) && lastPartial.isNotBlank()) {
+                        onState(ListenState.Done(lastPartial))
+                    } else {
+                        onState(ListenState.Failed(reason))
+                    }
                 }
 
                 override fun onBeginningOfSpeech() = Unit
                 override fun onEndOfSpeech() = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onPartialResults(partialResults: Bundle?) {
-                    partialResults
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    if (mySession != activeSession || partialResults == null) return
+                    val stable = partialResults
+                        .getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
-                        ?.let(onPartial)
+                        .orEmpty()
+                    val unstable = partialResults
+                        .getStringArrayList(UNSTABLE_TEXT)
+                        ?.firstOrNull()
+                        .orEmpty()
+                    val combined = "$stable $unstable".trim()
+                    if (combined.isNotEmpty()) {
+                        lastPartial = combined
+                        onPartial(combined)
+                    }
                 }
 
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -234,15 +268,19 @@ private class AndroidSpeechController(private val context: Context) : SpeechCont
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-SA")
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-SA")
                     putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3000L)
                 }
             )
         }
     }
 
     override fun stop() {
+        activeSession++
         recognizer?.destroy()
         recognizer = null
     }

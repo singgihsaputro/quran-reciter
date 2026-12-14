@@ -1,5 +1,6 @@
 package com.singgih.quranreciter.data
 
+import androidx.compose.runtime.Immutable
 import com.singgih.quranreciter.generated.resources.Res
 import com.singgih.quranreciter.platform.currentEpochDay
 import kotlinx.serialization.SerialName
@@ -8,6 +9,7 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 
 /** One language's telling of a story. */
+@Immutable
 @Serializable
 data class Telling(val title: String, val paragraphs: List<String>, val lesson: String)
 
@@ -17,6 +19,7 @@ data class Telling(val title: String, val paragraphs: List<String>, val lesson: 
  * ends on one real verse, [verseKey], whose [arabic] and translations are
  * fetched from Quran.com by `tools/fetch_quran.py`, never typed.
  */
+@Immutable
 data class Story(
     val emoji: String,
     val refs: String,
