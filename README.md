@@ -13,9 +13,11 @@ contributions are welcome (see [Contributing](#contributing)).
 - **[`web/`](web/) is the app in use**: a browser app (installable to the home
   screen) with Google sign-in, progress per account, daily reminders and a
   dashboard. Start with [web/README.md](web/README.md).
-- `app/` and `core/` are the Android app it began as, described below. It is
-  paused for now; the matching logic in `core/` is the same idea as
-  `web/public/matcher.js`.
+- **[`kmm/`](kmm/) is the Kotlin Multiplatform Mobile app** for Android and iOS
+  (Compose Multiplatform shared UI, matching logic, and native speech, audio,
+  and TTS wrappers). Start with [kmm/README.md](kmm/README.md).
+- `app/` and `core/` are the original Android app it began as, described below.
+  The matching logic in `core/` is the same idea as `web/public/matcher.js`.
 
 ---
 
