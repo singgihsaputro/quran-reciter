@@ -113,7 +113,16 @@ fun ReciteScreen(
         wholeSurah = whole
     }
 
-    fun toggle(url: String) = if (qari.playing == url) qari.stop() else qari.play(url)
+    fun playReference(url: String) {
+        if (listening) {
+            speech.stop()
+            live = null
+            state = ListenState.Idle
+        }
+        qari.play(url)
+    }
+
+    fun toggle(url: String) = if (qari.playing == url) qari.stop() else playReference(url)
 
     fun finish(text: String) {
         speech.stop()
@@ -233,7 +242,7 @@ fun ReciteScreen(
                         playing = qari.playing,
                         verseAudioPlaying = qari.playing == url,
                         onListen = { toggle(url) },
-                        onWord = { qari.play(QariAudioUrls.wordUrl(it)) },
+                        onWord = { playReference(QariAudioUrls.wordUrl(it)) },
                     )
                 }
                 result?.let { r ->
