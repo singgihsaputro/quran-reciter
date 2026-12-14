@@ -123,8 +123,12 @@ object RecitationMatcher {
         }
         val mergedPairs = HashMap<String, Pair<String, String>>()
         for (k in 0 until expected.size - 1) {
-            mergedPairs.getOrPut(expected[k] + expected[k + 1]) { expected[k] to expected[k + 1] }
-            mergedPairs.getOrPut(bare[k] + bare[k + 1]) { bare[k] to bare[k + 1] }
+            mergedPairs.getOrPut(ArabicNormalizer.normalize(expected[k] + expected[k + 1])) {
+                expected[k] to expected[k + 1]
+            }
+            mergedPairs.getOrPut(ArabicNormalizer.normalize(bare[k] + bare[k + 1])) {
+                bare[k] to bare[k + 1]
+            }
         }
 
         val out = ArrayList<String>(heard.size)

@@ -198,6 +198,10 @@ class RecitationMatcherTest {
         val strayPrefix = RecitationMatcher.match("قُلْ هُوَ ٱللَّهُ أَحَدٌ وَٱللَّهُ", "قل هو و الله احد")
         assertEquals(4, strayPrefix.correctCount)
         assertEquals(WordStatus.CORRECT, strayPrefix.words[2].status)
+
+        val alifFused = RecitationMatcher.match("إِذَا ٱلسَّمَآءُ ٱنشَقَّتْ", "اذاالسماء انشقت")
+        assertEquals(3, alifFused.correctCount)
+        assertEquals(3, alifFused.stars)
     }
 }
 
