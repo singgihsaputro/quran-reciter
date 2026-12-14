@@ -131,7 +131,7 @@ object RecitationMatcher {
         var i = 0
         while (i < heard.size) {
             val current = heard[i]
-            if (i + 1 < heard.size && current !in expectedSet) {
+            if (i + 1 < heard.size && current !in expectedSet && heard[i + 1] !in expectedSet) {
                 val joined = ArabicNormalizer.normalize(current + heard[i + 1])
                 if (joined in expectedSet) {
                     out.add(joined)

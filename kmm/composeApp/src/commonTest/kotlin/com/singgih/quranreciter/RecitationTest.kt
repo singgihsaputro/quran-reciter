@@ -194,6 +194,10 @@ class RecitationMatcherTest {
         val merged = RecitationMatcher.match("مِن شَرِّ مَا خَلَقَ", "منشر ما خلق")
         assertEquals(4, merged.correctCount)
         assertEquals(3, merged.stars)
+
+        val strayPrefix = RecitationMatcher.match("قُلْ هُوَ ٱللَّهُ أَحَدٌ وَٱللَّهُ", "قل هو و الله احد")
+        assertEquals(4, strayPrefix.correctCount)
+        assertEquals(WordStatus.CORRECT, strayPrefix.words[2].status)
     }
 }
 
