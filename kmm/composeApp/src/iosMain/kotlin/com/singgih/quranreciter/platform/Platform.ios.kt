@@ -17,6 +17,7 @@ import platform.AVFAudio.AVAudioSessionCategoryPlayAndRecord
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.AVAudioSessionModeMeasurement
 import platform.AVFAudio.AVAudioSessionRecordPermissionGranted
+import platform.AVFAudio.AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
 import platform.AVFAudio.AVSpeechSynthesisVoice
 import platform.AVFAudio.AVSpeechSynthesizer
 import platform.AVFAudio.AVSpeechSynthesizerDelegateProtocol
@@ -27,6 +28,8 @@ import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
 import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
+import platform.AVFoundation.AVPlayerItemNewErrorLogEntryNotification
+import platform.AVFoundation.AVPlayerItemStatusFailed
 import platform.AVFoundation.pause
 import platform.AVFoundation.play
 import platform.Foundation.NSDate
@@ -101,10 +104,19 @@ actual fun isDefaultLocaleIndonesian(): Boolean {
     return preferred.startsWith("id") || preferred.startsWith("in")
 }
 
+private fun deactivateAudioSession() {
+    AVAudioSession.sharedInstance().setActive(
+        false,
+        withOptions = AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation,
+        error = null,
+    )
+}
+
 private class IosQariPlayer : QariPlayer {
     private var player: AVPlayer? = null
     private var endObserver: NSObjectProtocol? = null
     private var failObserver: NSObjectProtocol? = null
+    private var errorLogObserver: NSObjectProtocol? = null
 
     override var playing by mutableStateOf<String?>(null)
         private set
@@ -113,7 +125,7 @@ private class IosQariPlayer : QariPlayer {
         private set
 
     override fun play(url: String) {
-        stop()
+        release(deactivateSession = false)
         failed = false
         val nsUrl = NSURL.URLWithString(url)
         if (nsUrl == null) {
@@ -145,18 +157,36 @@ private class IosQariPlayer : QariPlayer {
             stop()
             failed = true
         }
+        errorLogObserver = center.addObserverForName(
+            name = AVPlayerItemNewErrorLogEntryNotification,
+            `object` = item,
+            queue = NSOperationQueue.mainQueue,
+        ) {
+            if (item.status == AVPlayerItemStatusFailed) {
+                stop()
+                failed = true
+            }
+        }
         avPlayer.play()
     }
 
-    override fun stop() {
+    override fun stop() = release(deactivateSession = true)
+
+    private fun release(deactivateSession: Boolean) {
+        val wasActive = player != null
         val center = NSNotificationCenter.defaultCenter
         endObserver?.let { center.removeObserver(it) }
         failObserver?.let { center.removeObserver(it) }
+        errorLogObserver?.let { center.removeObserver(it) }
         endObserver = null
         failObserver = null
+        errorLogObserver = null
         player?.pause()
         player = null
         playing = null
+        if (deactivateSession && wasActive) {
+            deactivateAudioSession()
+        }
     }
 }
 
