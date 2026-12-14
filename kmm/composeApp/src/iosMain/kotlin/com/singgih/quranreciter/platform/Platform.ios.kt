@@ -315,6 +315,7 @@ private class IosSpeechController : SpeechController {
         onState(ListenState.Listening)
 
         var finished = false
+        var lastPartial = ""
         recognitionTask = rec.recognitionTaskWithRequest(request) { result, error ->
             if (finished) return@recognitionTaskWithRequest
             if (result != null) {
@@ -326,13 +327,15 @@ private class IosSpeechController : SpeechController {
                         onState(ListenState.Done(text))
                     }
                 } else {
+                    lastPartial = text
                     onMain { onPartial(text) }
                 }
             } else if (error != null) {
                 finished = true
                 onMain {
                     stop()
-                    onState(ListenState.Failed(Failure.NO_MATCH))
+                    if (lastPartial.isNotBlank()) onState(ListenState.Done(lastPartial))
+                    else onState(ListenState.Failed(Failure.NO_MATCH))
                 }
             }
         }

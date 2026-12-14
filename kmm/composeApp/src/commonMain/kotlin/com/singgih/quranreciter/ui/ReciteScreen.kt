@@ -159,7 +159,7 @@ fun ReciteScreen(
 
     fun stop() {
         val sofar = "$heard $partial".trim()
-        if (wholeSurah && sofar.isNotBlank()) finish(sofar) else {
+        if (sofar.isNotBlank()) finish(sofar) else {
             speech.stop()
             live = null
             state = ListenState.Idle
@@ -176,7 +176,8 @@ fun ReciteScreen(
     LaunchedEffect(session, listening, partial) {
         if (!listening) return@LaunchedEffect
         delay(15_000)
-        if (wholeSurah && heard.isNotBlank()) finish(heard) else {
+        val sofar = "$heard $partial".trim()
+        if (sofar.isNotBlank()) finish(sofar) else {
             speech.stop()
             live = null
             state = ListenState.Failed(Failure.STUCK)
